@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TFMCS — ระบบออกแบบการ์ดงานศพ</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #302b26;
+  --gold: #987542;
+  --paper: #f5f2ed;
+  --line: #e2dcd3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Noto Sans Thai", Tahoma, sans-serif; }
+header { padding: 24px clamp(16px, 4vw, 55px); background: #302b26; color: #fff8eb; }
+header h1 { margin: 0; font-size: clamp(21px, 3vw, 30px); }
+header p { margin: 8px 0 0; color: #e2d5bf; font-size: 14px; }
+main { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(320px, 1fr); gap: 20px; max-width: 1440px; margin: auto; padding: 20px; align-items: start; }
+.panel { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+h2 { font-size: 17px; margin: 0 0 14px; color: #775a2e; }
+label { display: block; font-size: 13px; margin: 9px 0 4px; font-weight: bold; }
+input, select, textarea, button { font: inherit; }
+input, select, textarea { width: 100%; border: 1px solid #d8d1c6; border-radius: 8px; padding: 10px; background: #fff; color: var(--ink); min-width: 0; }
+textarea { resize: vertical; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.event { border: 1px solid var(--line); padding: 10px; border-radius: 10px; margin: 9px 0; }
+.event-head, .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.event-head { justify-content: space-between; }
+button { border: 1px solid #d8c7a9; background: #fff; color: #76582c; border-radius: 9px; padding: 10px 13px; cursor: pointer; font-weight: bold; }
+button:hover { background: #f7f0e4; }
+.primary { background: #806035; color: white; border-color: #806035; }
+.primary:hover { background: #634925; }
+.danger { color: #a14242; padding: 5px 10px; }
+.preview { position: sticky; top: 12px; }
+canvas { display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; background: #e8e3da; border-radius: 5px; }
+small, .muted { font-size: 12px; color: #756d62; line-height: 1.6; }
+#status { min-height: 25px; margin-top: 10px; font-size: 13px; color: #76582c; }
+#promptText { min-height: 170px; }
+footer { text-align: center; padding: 20px; color: #756d62; font-size: 12px; }
+@media(max-width: 800px) { main { grid-template-columns: 1fr; padding: 12px; } .preview { position: static; } }
+@media(max-width: 380px) { .two { grid-template-columns: 1fr; } }
+@media print { @page { margin: 0; } body { background: white; } header, footer, .editor, .preview h2, .preview .actions, .preview .muted, #status, .prompt-panel { display: none !important; } main { display: block; padding: 0; margin: 0; max-width: none; } .preview { position: static; } .panel { margin: 0; border: 0; padding: 0; } canvas { width: 100%; max-height: none; border-radius: 0; } }
+
+.app-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  padding: 16px 12px;
+  background: #fff;
+  border-right: 1px solid var(--line);
+  height: 100vh;
+  overflow: auto;
+}
+.app-nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  margin-bottom: 5px;
+}
+.app-nav button.active {
+  background: #eee5d7;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: 220px minmax(0,1fr);
+}
+main {
+  width: 100%;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+}
+.editor .panel { scroll-margin-top: 15px; }
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.theme-grid button {
+  font-size: 12px;
+  padding: 11px 5px;
+  border: 2px solid transparent;
+}
+.theme-grid button[aria-pressed="true"] {
+  border: 2px solid #a88142;
+  outline: 2px solid #d9c5a2;
+}
+.nav-toggle { display: none; }
+#validation { white-space: pre-line; color: #9b3636; font-size: 13px; }
+@media(max-width: 1150px) {
+  .workspace { grid-template-columns: 175px minmax(0,1fr); }
+}
+@media(max-width: 1000px) {
+  .workspace { display: block; }
+  .nav-toggle { display: inline-block; margin-top: 12px; }
+  .app-nav { display: none; position: static; height: auto; border-bottom: 1px solid var(--line); }
+  .app-nav.open { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+}
+@media(max-width: 800px) {
+  main { grid-template-columns: minmax(0,1fr); }
+}
+@media print {
+  .app-nav, .nav-toggle, #validation { display: none !important; }
+  .workspace { display: block; }
+}
+</style>
+<style id="printSize">@page { size: A4 portrait; margin: 0; }</style>
+</head>
+<body>
+<header>
+<h1>TFMCS · Thai Funeral Memorial Card System</h1>
+<p>ระบบออกแบบการ์ดงานศพและกำหนดการบำเพ็ญกุศลศพ · Version 1.1</p>
+<button class="nav-toggle" id="navToggle" type="button" aria-expanded="false">☰ เมนูจัดการ</button>
+</header>
+<div class="workspace">
+<nav class="app-nav" id="nav" aria-label="เมนูหลัก">
+  <button type="button" data-target="projectPanel">⌂ จัดการงาน</button>
+  <button type="button" data-target="personPanel">01 ข้อมูลผู้วายชนม์</button>
+  <button type="button" data-target="venuePanel">02 สถานที่จัดงาน</button>
+  <button type="button" data-target="schedulePanel">03 กำหนดการ</button>
+  <button type="button" data-target="hostPanel">04 เจ้าภาพ</button>
+  <button type="button" data-target="designPanel">05 ออกแบบการ์ด</button>
+  <button type="button" data-target="previewPanel">06 ตัวอย่างและพิมพ์</button>
+  <button type="button" data-target="promptPanel">07 MASTER PROMPT</button>
+  <button type="button" data-target="helpPanel">08 คู่มือ</button>
+</nav>
+<main>
+<section class="editor" aria-label="กรอกข้อมูล">
+<div class="panel" id="projectPanel">
+<h2>จัดการงานออกแบบ</h2>
+<div class="actions"><button id="sample" type="button">โหลดข้อมูลตัวอย่าง</button><button id="clear" type="button">ล้างข้อมูล</button></div>
+<div class="actions" style="margin-top:10px">
+  <button id="saveProject" type="button">บันทึกงาน (.json)</button>
+  <button id="openProject" type="button">เปิดงานเดิม</button>
+  <input id="projectFile" type="file" accept=".json,application/json" hidden>
+</div>
+<p class="muted">ทำงานบนเครื่องของคุณ ไม่ส่งภาพหรือข้อมูลขึ้นเซิร์ฟเวอร์ ไฟล์งาน JSON อาจมีข้อมูลส่วนบุคคลและภาพถ่าย ควรเก็บอย่างปลอดภัย</p>
+</div>
+<div class="panel" id="personPanel">
+<h2>01 · ข้อมูลผู้วายชนม์</h2>
+<label for="photo">ภาพถ่ายผู้วายชนม์</label><input id="photo" type="file" accept="image/*">
+<label for="name">ชื่อและนามสกุล พร้อมคำนำหน้า</label><input id="name" placeholder="คุณแม่ ...">
+<div class="two"><div><label for="age">อายุ (ปี)</label><input id="age" inputmode="numeric"></div><div><label for="nick">ชื่อเล่น / ยศ / ตำแหน่ง</label><input id="nick"></div></div>
+<div class="two"><div><label for="birth">วันเกิด</label><input id="birth" type="date"></div><div><label for="death">วันถึงแก่กรรม</label><input id="death" type="date"></div></div>
+<label for="bio">ข้อมูลเพิ่มเติม</label><textarea id="bio" rows="2"></textarea>
+</div>
+<div class="panel" id="venuePanel">
+<h2>02 · สถานที่จัดงาน</h2>
+<label for="venue">ชื่อวัด / สถานที่</label><input id="venue">
+<label for="hall">ศาลา / จุดประกอบพิธี</label><input id="hall">
+<label for="address">ที่อยู่เพิ่มเติม</label><input id="address">
+<label for="map">ลิงก์แผนที่ (สำหรับ Prompt)</label><input id="map" type="url" placeholder="https://maps.google.com/..."><small>ยังไม่สร้าง QR Code อัตโนมัติในรุ่นนี้</small>
+</div>
+<div class="panel" id="schedulePanel">
+<h2>03 · กำหนดการประกอบพิธี</h2>
+<p class="muted">เพิ่มรายการได้ทุกประเภท ระบบเรียงตามวันที่และเวลาอัตโนมัติ</p>
+<div id="events"></div>
+<button id="add" type="button">＋ เพิ่มกำหนดการ</button>
+</div>
+<div class="panel" id="hostPanel">
+<h2>04 · เจ้าภาพและข้อความเพิ่มเติม</h2>
+<label for="host">เจ้าภาพ / ครอบครัว</label><input id="host">
+<label for="contact">ผู้ประสานงาน / โทรศัพท์</label><input id="contact">
+<label for="notice">ข้อความแจ้งเพิ่มเติม</label><textarea id="notice" rows="3" placeholder="งดพวงหรีด การแต่งกาย การร่วมทำบุญ ฯลฯ"></textarea>
+<label for="closing">ข้อความปิดท้าย</label><input id="closing" value="ขอเรียนเชิญร่วมไว้อาลัย">
+</div>
+<div class="panel" id="designPanel">
+<h2>05 · แม่แบบและขนาด</h2>
+<label for="title">หัวการ์ด</label><input id="title" value="กำหนดการบำเพ็ญกุศลศพ">
+<label for="theme">แม่แบบการ์ด</label><select id="theme"></select>
+<div class="theme-grid" id="themeGrid"></div>
+<label for="cardType">ประเภทผลงาน (กำหนดหัวการ์ด)</label>
+<select id="cardType">
+  <option>กำหนดการบำเพ็ญกุศลศพ</option>
+  <option>ขอเรียนเชิญร่วมไว้อาลัย</option>
+  <option>แจ้งข่าวการถึงแก่กรรม</option>
+  <option>ขอบพระคุณผู้ร่วมงาน</option>
+  <option>กำหนดการพิธีเก็บอัฐิ</option>
+  <option>กำหนดการพิธีลอยอังคาร</option>
+  <option>กำหนดการทำบุญอุทิศส่วนกุศล</option>
+  <option>ด้วยรักและอาลัยยิ่ง</option>
+</select>
+<div class="two"><div><label for="size">ขนาด</label><select id="size"><option value="a4">A4 แนวตั้ง</option><option value="a4l">A4 แนวนอน</option><option value="a5">A5 แนวตั้ง</option><option value="a3">A3 แนวตั้ง</option><option value="square">1:1</option><option value="social">4:5</option><option value="story">9:16</option></select></div><div><label for="numbers">ตัวเลข</label><select id="numbers"><option value="thai">เลขไทย</option><option value="arabic">เลขอารบิก</option></select></div></div>
+<div class="two"><div><label for="frame">กรอบรูป</label><select id="frame"><option value="oval">วงรี</option><option value="circle">วงกลม</option><option value="rect">สี่เหลี่ยมมุมมน</option></select></div><div><label for="photoMode">สีภาพ</label><select id="photoMode"><option value="color">ภาพสี</option><option value="gray">ขาวดำ</option></select></div></div>
+<label for="retouch">คำสั่งแต่งภาพสำหรับ AI</label><textarea id="retouch" rows="2">รักษาใบหน้าเดิม ลบกระเป๋า โทรศัพท์ และสิ่งของรบกวน ปรับแสงอย่างเป็นธรรมชาติ</textarea>
+</div>
+</section>
+<section class="preview" aria-label="ตัวอย่างการ์ด">
+<div class="panel" id="previewPanel">
+<h2>ตัวอย่างการ์ดแบบสด</h2>
+<canvas id="card" aria-label="ภาพตัวอย่างการ์ด"></canvas>
+<div class="actions" style="margin-top:14px"><button class="primary" id="download" type="button">บันทึก PNG</button><button id="print" type="button">พิมพ์ / PDF</button><button id="copy" type="button">คัดลอก Prompt</button></div>
+<div id="status" role="status" aria-live="polite"></div>
+<div id="validation" role="status"></div>
+<p class="muted">ตัวอย่างและไฟล์ PNG สร้างจากข้อมูลจริงในฟอร์ม ไม่ใช้ AI วาดตัวอักษร ขนาด A4 ส่งออก 2480 × 3508 พิกเซล พร้อมข้อมูลความละเอียด 300 DPI ในไฟล์ PNG</p>
+</div>
+<div class="panel prompt-panel" id="promptPanel"><h2>MASTER PROMPT สำหรับ ChatGPT</h2><textarea id="promptText" readonly aria-label="พรอมต์สำหรับ ChatGPT"></textarea><p class="muted">คัดลอก Prompt แล้วแนบภาพถ่ายต้นฉบับใน ChatGPT เพื่อสร้างภาพแบบ AI หรือปรับแต่งภาพตามคำสั่ง</p></div>
+<div class="panel prompt-panel" id="helpPanel">
+<h2>คู่มือการใช้งาน</h2>
+<ol>
+  <li>อัปโหลดภาพถ่าย แล้วกรอกชื่อและข้อมูลผู้วายชนม์</li>
+  <li>กรอกชื่อวัด ศาลา และเพิ่มรายการพิธีทุกวัน</li>
+  <li>เลือกแม่แบบ ขนาด และสีภาพ ตรวจตัวอย่างทางขวา</li>
+  <li>บันทึกงาน JSON เพื่อกลับมาแก้ไขในภายหลัง</li>
+  <li>ดาวน์โหลด PNG หรือเลือกพิมพ์และบันทึกเป็น PDF</li>
+  <li>หากต้องการให้ AI แต่งภาพ ให้คัดลอก Prompt เปิด ChatGPT และแนบภาพต้นฉบับด้วยตนเอง</li>
+</ol>
+<button id="chatgpt" type="button">เปิด ChatGPT</button>
+<p class="muted">โปรแกรมไม่ส่งข้อมูลไปยัง ChatGPT อัตโนมัติ และไม่มีระบบ AI ลบวัตถุหรือพื้นหลังในตัว</p>
+</div>
+</section>
+</main>
+</div>
+<footer>พัฒนาโดย ครูกฤตัชญ์ ทัศนศร · TFMCS V1.1</footer>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const themes = {
+  'Ivory Gold': ['#fffdf5','#f1e7d4','#8b6b35','#352c22'],
+  'Black Gold': ['#252522','#111110','#d5b978','#fff4df'],
+  'White Silver': ['#ffffff','#e8ecf0','#89959d','#303a42'],
+  'Thai Traditional': ['#fff5dd','#e9d3a5','#9a651c','#423018'],
+  'Lotus Memorial': ['#fffafa','#eadbe5','#9b788f','#473545'],
+  'Minimalist': ['#ffffff','#f4f4f2','#8b8b83','#30302e'],
+  'Garden Memorial': ['#f8fcf6','#dce9d9','#718b69','#304633'],
+  'Heaven Light': ['#f8fcff','#dceaf6','#819cb5','#344b63'],
+  'Royal Elegance': ['#20324c','#101d31','#d8bd79','#fff8e8'],
+  'Custom Design': ['#fffbf6','#eaded4','#a08065','#49392e']
+};
+const sizes = {
+  a4: [2480,3508,'A4 portrait'],
+  a4l: [3508,2480,'A4 landscape'],
+  a5: [1748,2480,'A5 portrait'],
+  a3: [3508,4961,'A3 portrait'],
+  square: [2000,2000,'169.33mm 169.33mm'],
+  social: [2000,2500,'169.33mm 211.67mm'],
+  story: [1800,3200,'152.4mm 270.93mm']
+};
+const ceremonies = ['พิธีรดน้ำศพ','พิธีพระราชทานน้ำหลวงอาบศพ','พิธีสวดพระอภิธรรม','ทำบุญเลี้ยงพระ','สวดพระพุทธมนต์','แสดงพระธรรมเทศนา','เคลื่อนศพ','ทอดผ้าบังสุกุล','พิธีฌาปนกิจศพ','พิธีพระราชทานเพลิงศพ','พิธีเก็บอัฐิ','พิธีลอยอังคาร','ทำบุญอุทิศส่วนกุศล','พิธีบรรจุศพ','อื่น ๆ'];
+let portrait = null;
+let portraitData = '';
+let photoLoading = false;
+let photoVersion = 0;
+let frameRequest = 0;
+let overflow = false;
+const val = id => $(id).value.trim();
+const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
+function digits(text) {
+  const plain = String(text).replace(/[๐-๙]/g, c => String(thaiDigits.indexOf(c)));
+  return val('numbers') === 'thai' ? plain.replace(/[0-9]/g, c => thaiDigits[Number(c)]) : plain;
+}
+function dateText(date) {
+  if (!date) return '';
+  const d = new Date(date + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return date;
+  const s = new Intl.DateTimeFormat('th-TH-u-ca-buddhist-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d);
+  return digits(s.replace(/^(วัน\S+?)ที่\s*/, '$1ที่ '));
+}
+function timeText(time) {
+  return time ? 'เวลา ' + digits(time.replace(':','.')) + ' น.' : '';
+}
+function addEvent(data = {}) {
+  const row = document.createElement('div');
+  row.className = 'event';
+  row.innerHTML = '<div class="event-head"><strong>รายการพิธี</strong><button class="danger" type="button" aria-label="ลบรายการ">ลบ</button></div><div class="two"><div><label>วันที่<input type="date" data-field="date"></label></div><div><label>เวลา<input type="time" data-field="time"></label></div></div><label>ประเภทพิธี<select data-field="type"></select></label><label>รายละเอียด / จำนวนพระ / ชื่อพิธีอื่น<input data-field="detail"></label><label>สถานที่เฉพาะพิธี<input data-field="place"></label><label>เจ้าภาพ<input data-field="host"></label>';
+  const select = row.querySelector('select');
+  ceremonies.forEach(c => select.add(new Option(c,c)));
+  row.querySelectorAll('[data-field]').forEach(e => {
+    if (data[e.dataset.field] !== undefined) e.value = data[e.dataset.field];
+  });
+  row.querySelector('button').addEventListener('click', () => {
+    row.remove();
+    refresh();
+  });
+  $('events').append(row);
+  refresh();
+}
+function readEvents() {
+  return [...$('events').querySelectorAll('.event')].map(row => Object.fromEntries([...row.querySelectorAll('[data-field]')].map(e => [e.dataset.field,e.value.trim()]))).filter(e => e.date || e.time || e.detail || e.place || e.host).sort((a,b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '99').localeCompare(b.time || '99'));
+}
+function eventText(e) {
+  return [timeText(e.time),e.type === 'อื่น ๆ' && e.detail ? e.detail : [e.type,e.detail].filter(Boolean).join(' '),e.place ? 'ณ '+e.place : '',e.host ? 'เจ้าภาพ '+e.host : ''].filter(Boolean).join('  ');
+}
+function groups(events) {
+  const result = [];
+  events.forEach(e => {
+    if (!result.length || result[result.length-1].date !== e.date) result.push({date:e.date,events:[]});
+    result[result.length-1].events.push(e);
+  });
+  return result;
+}
+function promptText() {
+  const lines = ['MASTER PROMPT V1.0 — THAI FUNERAL MEMORIAL CARD DESIGN','ออกแบบการ์ดงานศพภาษาไทยอย่างสุภาพ สมเกียรติ โดยใช้ภาพที่แนบ รักษาเอกลักษณ์ใบหน้าและไม่สร้างข้อมูลเอง'];
+  const fields = [['หัวการ์ด','title'],['ชื่อผู้วายชนม์','name'],['อายุ (ปี)','age'],['ชื่อเล่น / ยศ / ตำแหน่ง','nick'],['ข้อมูลเพิ่มเติม','bio'],['สถานที่จัดงาน','venue'],['ศาลา','hall'],['ที่อยู่','address'],['ลิงก์แผนที่','map'],['เจ้าภาพหลัก','host'],['ผู้ประสานงาน','contact'],['ข้อความแจ้ง','notice'],['ข้อความปิดท้าย','closing']];
+  fields.forEach(([label,id]) => { if (val(id)) lines.push(label+': '+val(id)); });
+  if (val('birth')) lines.push('วันเกิด: '+dateText(val('birth')));
+  if (val('death')) lines.push('วันถึงแก่กรรม: '+dateText(val('death')));
+  groups(readEvents()).forEach(g => {
+    lines.push(dateText(g.date) || 'ไม่ระบุวันที่');
+    g.events.forEach(e => lines.push('• '+digits(eventText(e))));
+  });
+  lines.push('แม่แบบ: '+val('theme'),'ขนาด: '+$('size').selectedOptions[0].text,'รูปแบบตัวเลข: '+$('numbers').selectedOptions[0].text,'กรอบรูป: '+$('frame').selectedOptions[0].text,'สีภาพ: '+$('photoMode').selectedOptions[0].text);
+  if (val('retouch')) lines.push('คำสั่งแต่งภาพ: '+val('retouch'));
+  lines.push('ตรวจสอบชื่อ วัน เวลา สถานที่ และการสะกดคำทุกบรรทัด ไม่เพิ่มพิธีหรือรายละเอียดที่ไม่มีข้อมูล ไม่สร้าง QR Code ปลอม ไม่แสดงช่องว่างหรือข้อความล้นกรอบ ส่งภาพหน้าตรง ไม่มี mockup หรือลายน้ำ');
+  return lines.join('\n');
+}
+const canvas = $('card');
+const ctx = canvas.getContext('2d');
+const fontFamily = '"Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif';
+function font(size,bold=false) {
+  ctx.font = (bold ? 'bold ' : '')+size+'px '+fontFamily;
+}
+function wrap(text,maxWidth,size,bold=false) {
+  font(size,bold);
+  const out = [];
+  for (const line of digits(text).split('\n')) {
+    let current = '';
+    const words = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter('th',{granularity:'word'}).segment(line)].map(x=>x.segment) : line.split(/(\s+)/);
+    for (const word of words) {
+      if (current && ctx.measureText(current+word).width > maxWidth) {
+        out.push(current.trim());
+        current = '';
+      }
+      if (ctx.measureText(word).width > maxWidth) {
+        const chars = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter('th',{granularity:'grapheme'}).segment(word)].map(x=>x.segment) : [...word];
+        for (const ch of chars) {
+          if (current && ctx.measureText(current+ch).width > maxWidth) {
+            out.push(current.trim());
+            current = '';
+          }
+          current += ch;
+        }
+      } else current += word;
+    }
+    if (current.trim()) out.push(current.trim());
+  }
+  return out;
+}
+function round(x,y,w,h,r) {
+  ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);
+}
+function flower(x,y,r,color) {
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(0.8,r*.045);
+  for (let i=0;i<8;i++) {
+    ctx.rotate(Math.PI/4);
+    ctx.beginPath();
+    ctx.ellipse(0,-r*.52,r*.27,r*.48,0,0,Math.PI*2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(0,0,r*.18,0,Math.PI*2);
+  ctx.stroke();
+  ctx.restore();
+}
+function drawPortrait(x,y,w,h,accent,base) {
+  ctx.save();
+  ctx.beginPath();
+  if (val('frame') === 'rect') ctx.roundRect(x,y,w,h,Math.min(w,h)*.06);
+  else ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2);
+  ctx.fillStyle = base;
+  ctx.fill();
+  ctx.clip();
+  if (portrait) {
+    const scale = Math.max(w/portrait.width,h/portrait.height);
+    const dw = portrait.width*scale;
+    const dh = portrait.height*scale;
+    ctx.filter = val('photoMode') === 'gray' ? 'grayscale(1)' : 'none';
+    ctx.drawImage(portrait,x+(w-dw)/2,y+(h-dh)*.25,dw,dh);
+  } else {
+    ctx.fillStyle = accent;
+    font(Math.min(w,h)*.09);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ภาพถ่ายผู้วายชนม์',x+w/2,y+h/2);
+  }
+  ctx.restore();
+  ctx.beginPath();
+  if (val('frame') === 'rect') ctx.roundRect(x,y,w,h,Math.min(w,h)*.06);
+  else ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = Math.max(3,w*.012);
+  ctx.stroke();
+}
+function render() {
+  const [W,H,printSize] = sizes[val('size')];
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+  $('printSize').textContent = '@page { size: '+printSize+'; margin: 0; }';
+  const [base,shade,accent,ink] = themes[val('theme')];
+  const u = Math.min(W,H)/1000;
+  const margin = 45*u;
+  const gradient = ctx.createLinearGradient(0,0,W,H);
+  gradient.addColorStop(0,base);
+  gradient.addColorStop(.5,base);
+  gradient.addColorStop(1,shade);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2*u;
+  round(margin*.45,margin*.45,W-margin*.9,H-margin*.9,22*u);
+  ctx.stroke();
+  ctx.lineWidth = .85*u;
+  round(margin*.63,margin*.63,W-margin*1.26,H-margin*1.26,19*u);
+  ctx.stroke();
+  if (val('theme') !== 'Minimalist') {
+    for (const [x,y] of [[margin,margin],[W-margin,margin],[margin,H-margin],[W-margin,H-margin]]) flower(x,y,22*u,accent);
+  }
+  const landscape = W > H*1.1;
+  const leftX = landscape ? W*.27 : W/2;
+  const contentX = landscape ? W*.70 : W/2;
+  const maxWidth = landscape ? W*.51 : W-margin*2.8;
+  const headingSize = 37*u;
+  const headings = wrap(val('title') || 'กำหนดการบำเพ็ญกุศลศพ',landscape ? W*.9 : maxWidth,headingSize,true);
+  let y = 43*u;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = ink;
+  headings.forEach(t => {
+    font(headingSize,true);
+    ctx.fillText(t,W/2,y);
+    y += headingSize*1.32;
+  });
+  const photoTop = y+12*u;
+  let ph = Math.min(H*.29,330*u);
+  if (landscape) ph = Math.min(H*.43,380*u);
+  let pw = val('frame') === 'circle' ? ph : ph*.79;
+  drawPortrait(leftX-pw/2,photoTop,pw,ph,accent,shade);
+  if (val('theme') !== 'Minimalist') {
+    flower(leftX-pw*.49,photoTop+ph*.87,20*u,accent);
+    flower(leftX+pw*.49,photoTop+ph*.87,20*u,accent);
+  }
+  let nameY = photoTop+ph+14*u;
+  const nameSize = 43*u;
+  const nameWidth = landscape ? W*.44 : maxWidth;
+  const names = wrap(val('name') || 'ชื่อผู้วายชนม์',nameWidth,nameSize,true);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  names.forEach(t => {
+    font(nameSize,true);
+    ctx.fillText(t,leftX,nameY);
+    nameY += nameSize*1.25;
+  });
+  const personal = [val('nick'),val('age') ? 'สิริอายุ '+val('age')+' ปี' : '',val('birth') ? 'เกิด '+dateText(val('birth')) : '',val('death') ? 'ถึงแก่กรรม '+dateText(val('death')) : '',val('bio')].filter(Boolean);
+  personal.forEach(t => {
+    wrap(t,nameWidth,22*u).forEach(line => {
+      font(22*u);
+      ctx.fillText(line,leftX,nameY);
+      nameY += 30*u;
+    });
+  });
+  const items = [];
+  const place = [val('venue') ? 'ณ '+val('venue') : '',val('hall'),val('address')].filter(Boolean).join('  ');
+  if (place) items.push({text:place,kind:'place'});
+  for (const g of groups(readEvents())) {
+    if (g.date) items.push({text:dateText(g.date),kind:'date'});
+    else items.push({text:'ไม่ระบุวันที่',kind:'date'});
+    g.events.forEach(e => items.push({text:eventText(e),kind:'event'}));
+  }
+  if (val('host')) items.push({text:'เจ้าภาพ '+val('host'),kind:'note'});
+  if (val('contact')) items.push({text:'ติดต่อ '+val('contact'),kind:'note'});
+  if (val('notice')) items.push({text:val('notice'),kind:'note'});
+  if (val('closing')) items.push({text:val('closing'),kind:'closing'});
+  const start = landscape ? photoTop : nameY+12*u;
+  const bottom = H-margin*1.4;
+  function layout(scale) {
+    return items.map(item => {
+      const bold = ['place','date','closing'].includes(item.kind);
+      const size = (item.kind === 'date' ? 27 : item.kind === 'place' ? 26 : item.kind === 'closing' ? 26 : 24)*u*scale;
+      const lines = wrap(item.text,maxWidth,size,bold);
+      return { ...item,bold,size,lines,height:lines.length*size*1.36+(item.kind==='date'?8:5)*u*scale };
+    });
+  }
+  let scale = 1;
+  let blocks = layout(scale);
+  while (blocks.reduce((s,b)=>s+b.height,0) > bottom-start && scale > .55) {
+    scale -= .025;
+    blocks = layout(scale);
+  }
+  overflow = blocks.reduce((s,b)=>s+b.height,0) > bottom-start || (landscape && nameY>bottom);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.1*u;
+  ctx.beginPath();
+  ctx.moveTo(contentX-maxWidth*.35,start-5*u);
+  ctx.lineTo(contentX+maxWidth*.35,start-5*u);
+  ctx.stroke();
+  let textY = start;
+  for (const b of blocks) {
+    font(b.size,b.bold);
+    ctx.fillStyle = ['date','closing'].includes(b.kind) ? accent : ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const line of b.lines) {
+      if (textY+b.size*1.36 <= bottom) ctx.fillText(line,contentX,textY);
+      textY += b.size*1.36;
+    }
+    textY += b.height-b.lines.length*b.size*1.36;
+  }
+  $('promptText').value = promptText();
+  validate();
+  $('status').textContent = overflow ? 'ข้อมูลยาวเกินพื้นที่การ์ด กรุณาเลือกขนาดแนวตั้งหรือย่อรายละเอียดก่อนส่งออก' : 'ขนาดภาพ '+W+' × '+H+' พิกเซล';
+}
+function validate() {
+  const errors = [];
+  for (const e of readEvents()) {
+    if (!e.date || !e.time) {
+      errors.push('กรุณาระบุวันที่และเวลาให้ครบ: ' + e.type);
+    }
+  }
+  if (val('birth') && val('death') && val('birth') > val('death')) {
+    errors.push('วันเกิดต้องไม่อยู่หลังวันถึงแก่กรรม');
+  }
+  if (photoLoading) {
+    errors.push('ภาพถ่ายยังโหลดไม่เสร็จ');
+  }
+  $('validation').textContent = errors.join('\n');
+  return errors.length === 0;
+}
+function refresh() {
+  cancelAnimationFrame(frameRequest);
+  frameRequest = requestAnimationFrame(render);
+}
+Object.keys(themes).forEach(t => $('theme').add(new Option(t,t)));
+function loadPortrait(data) {
+  const version = ++photoVersion;
+  portrait = null;
+  portraitData = '';
+  photoLoading = Boolean(data);
+  refresh();
+  if (!data) return;
+  const img = new Image();
+  img.onload = () => {
+    if (version !== photoVersion) return;
+    portrait = img;
+    portraitData = data;
+    photoLoading = false;
+    refresh();
+  };
+  img.onerror = () => {
+    if (version !== photoVersion) return;
+    photoLoading = false;
+    refresh();
+    alert('ไม่สามารถเปิดภาพนี้ได้ กรุณาใช้ PNG หรือ JPG');
+  };
+  img.src = data;
+}
+$('photo').addEventListener('change', () => {
+  const file = $('photo').files[0];
+  if (!file) {
+    loadPortrait('');
+    return;
+  }
+  const version = ++photoVersion;
+  portrait = null;
+  portraitData = '';
+  photoLoading = true;
+  refresh();
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (version === photoVersion) loadPortrait(String(reader.result));
+  };
+  reader.onerror = () => {
+    if (version !== photoVersion) return;
+    photoLoading = false;
+    refresh();
+    alert('อ่านไฟล์ภาพไม่สำเร็จ');
+  };
+  reader.readAsDataURL(file);
+});
+$('add').addEventListener('click',()=>addEvent());
+document.querySelector('.editor').addEventListener('input',refresh);
+document.querySelector('.editor').addEventListener('change',refresh);
+function reset() {
+  ++photoVersion;
+  portrait = null;
+  portraitData = '';
+  photoLoading = false;
+  document.querySelectorAll('.editor input,.editor textarea').forEach(e => e.value = '');
+  $('events').replaceChildren();
+  $('title').value = 'กำหนดการบำเพ็ญกุศลศพ';
+  $('closing').value = 'ขอเรียนเชิญร่วมไว้อาลัย';
+  $('retouch').value = 'รักษาใบหน้าเดิม ลบกระเป๋า โทรศัพท์ และสิ่งของรบกวน ปรับแสงอย่างเป็นธรรมชาติ';
+  $('theme').value = 'Ivory Gold';
+  $('size').value = 'a4';
+  $('numbers').value = 'thai';
+  $('frame').value = 'oval';
+  $('photoMode').value = 'color';
+  $('cardType').selectedIndex = 0;
+  updateThemes();
+  refresh();
+}
+$('clear').addEventListener('click',()=>{
+  if (confirm('ล้างข้อมูลทั้งหมดหรือไม่?')) { reset(); addEvent(); }
+});
+$('sample').addEventListener('click',()=>{
+  if (val('name') && !confirm('แทนที่ข้อมูลปัจจุบันด้วยตัวอย่างหรือไม่?')) return;
+  reset();
+  $('name').value = 'คุณแม่สมใจ ตัวอย่าง';
+  $('venue').value = 'วัดตัวอย่าง';
+  addEvent({date:'2026-12-08',time:'16:00',type:'พิธีรดน้ำศพ',place:'ใต้ศาลาการเปรียญ'});
+  addEvent({date:'2026-12-08',time:'18:30',type:'พิธีสวดพระอภิธรรม'});
+  for (const day of ['09','10','11','12']) addEvent({date:'2026-12-'+day,time:'19:00',type:'พิธีสวดพระอภิธรรม'});
+  addEvent({date:'2026-12-13',time:'07:00',type:'ทำบุญเลี้ยงพระ',detail:'15 รูป'});
+  addEvent({date:'2026-12-13',time:'16:00',type:'พิธีฌาปนกิจศพ'});
+  refresh();
+});
+function ready() {
+  render();
+  if (!val('name')) { $('status').textContent = 'กรุณากรอกชื่อผู้วายชนม์ก่อนส่งออก'; return false; }
+  if (!portrait) { $('status').textContent = 'กรุณาแนบภาพถ่ายผู้วายชนม์ก่อนส่งออก'; return false; }
+  return validate() && !overflow;
+}
+$('download').addEventListener('click',()=>{
+  if (!ready()) return;
+  canvas.toBlob(async blob => {
+    if (!blob) { $('status').textContent = 'ไม่สามารถสร้างไฟล์ PNG ได้'; return; }
+    const printBlob = await png300(blob);
+    const url = URL.createObjectURL(printBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'TFMCS-'+val('name').replace(/[\\/:*?"<>|]/g,'-')+'.png';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  },'image/png');
+});
+$('print').addEventListener('click',()=>{
+  if (ready()) window.print();
+});
+$('copy').addEventListener('click',async()=>{
+  $('promptText').value = promptText();
+  try {
+    await navigator.clipboard.writeText($('promptText').value);
+    $('status').textContent = 'คัดลอก Prompt แล้ว';
+  } catch {
+    $('promptText').focus();
+    $('promptText').select();
+    $('status').textContent = 'เลือกข้อความแล้ว กด Ctrl+C หรือคัดลอกจากเมนูของอุปกรณ์';
+  }
+});
+const projectFields = [
+  'name','age','nick','birth','death','bio','venue','hall','address','map',
+  'host','contact','notice','closing','title','theme','size','numbers',
+  'frame','photoMode','retouch','cardType'
+];
+function downloadFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('saveProject').addEventListener('click', () => {
+  if (photoLoading) {
+    alert('กรุณารอให้ภาพถ่ายโหลดเสร็จก่อนบันทึกงาน');
+    return;
+  }
+  const fields = {};
+  for (const id of projectFields) {
+    fields[id] = $(id).value;
+  }
+  const data = {
+    format: 'TFMCS',
+    version: 1,
+    fields,
+    events: readEvents(),
+    portrait: portraitData
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  downloadFile(blob, 'TFMCS-project.json');
+});
+$('openProject').addEventListener('click', () => $('projectFile').click());
+$('projectFile').addEventListener('change', async () => {
+  const file = $('projectFile').files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.format !== 'TFMCS' || data.version !== 1 || !data.fields || !Array.isArray(data.events)) {
+      throw new Error('Invalid project');
+    }
+    if (data.events.some(e => !e || typeof e !== 'object')) {
+      throw new Error('Invalid events');
+    }
+    if (data.portrait && !/^data:image\/(png|jpeg|webp|gif|bmp|avif);base64,/i.test(data.portrait)) {
+      throw new Error('Invalid portrait');
+    }
+    if (val('name') && !confirm('เปิดงานใหม่แทนข้อมูลปัจจุบันหรือไม่?')) return;
+    reset();
+    for (const id of projectFields) {
+      if (typeof data.fields[id] !== 'string') continue;
+      const el = $(id);
+      if (el.tagName === 'SELECT' && !Array.from(el.options).some(o => o.value === data.fields[id])) continue;
+      el.value = data.fields[id];
+    }
+    for (const event of data.events) {
+      addEvent(event);
+    }
+    if (!data.events.length) addEvent();
+    if (data.portrait) loadPortrait(data.portrait);
+    updateThemes();
+    refresh();
+  } catch (error) {
+    alert('ไม่สามารถเปิดไฟล์งานได้ กรุณาเลือกไฟล์ JSON ที่บันทึกจาก TFMCS');
+  } finally {
+    $('projectFile').value = '';
+  }
+});
+function updateThemes() {
+  for (const button of $('themeGrid').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.theme === val('theme')));
+  }
+}
+for (const [name, colors] of Object.entries(themes)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.theme = name;
+  button.textContent = name;
+  button.style.background = 'linear-gradient(135deg,' + colors[0] + ',' + colors[1] + ')';
+  button.style.color = colors[3];
+  button.addEventListener('click', () => {
+    $('theme').value = name;
+    updateThemes();
+    refresh();
+  });
+  $('themeGrid').append(button);
+}
+$('theme').addEventListener('change', updateThemes);
+$('cardType').addEventListener('change', () => {
+  $('title').value = val('cardType');
+  refresh();
+});
+$('navToggle').addEventListener('click', () => {
+  const open = $('nav').classList.toggle('open');
+  $('navToggle').setAttribute('aria-expanded', String(open));
+});
+for (const button of $('nav').querySelectorAll('button')) {
+  button.addEventListener('click', () => {
+    for (const item of $('nav').querySelectorAll('button')) item.classList.remove('active');
+    button.classList.add('active');
+    $('nav').classList.remove('open');
+    $('navToggle').setAttribute('aria-expanded', 'false');
+    $(button.dataset.target).scrollIntoView({behavior:'smooth',block:'start'});
+  });
+}
+$('chatgpt').addEventListener('click', () => window.open('https://chatgpt.com/', '_blank', 'noopener,noreferrer'));
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+async function png300(blob) {
+  const source = new Uint8Array(await blob.arrayBuffer());
+  const view = new DataView(source.buffer);
+  const chunk = new Uint8Array(21);
+  const chunkView = new DataView(chunk.buffer);
+  chunkView.setUint32(0, 9);
+  chunk.set([112,72,89,115], 4);
+  chunkView.setUint32(8, 11811);
+  chunkView.setUint32(12, 11811);
+  chunk[16] = 1;
+  chunkView.setUint32(17, crc32(chunk.subarray(4,17)));
+  const parts = [source.subarray(0,8)];
+  let offset = 8;
+  while (offset + 12 <= source.length) {
+    const length = view.getUint32(offset);
+    const end = offset + length + 12;
+    if (end > source.length) return blob;
+    const type = String.fromCharCode(...source.subarray(offset+4,offset+8));
+    if (type !== 'pHYs') parts.push(source.subarray(offset,end));
+    if (type === 'IHDR') parts.push(chunk);
+    offset = end;
+  }
+  return new Blob(parts,{type:'image/png'});
+}
+updateThemes();
+addEvent();
+if (document.fonts) document.fonts.ready.then(refresh);
+refresh();
+</script>
+</body>
+</html>
